@@ -7,7 +7,7 @@ name = "kembaran"
 version = "0.1.0"
 description = "Generate synthetic look-alike data from a small real sample, with masking, schema overrides and business rules"
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 license = "MIT"
 authors = [{name = "Dinda Novitasari"}]
 dependencies = ["pandas>=2.1", "numpy>=1.23"]
