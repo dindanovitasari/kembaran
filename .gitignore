@@ -1,0 +1,21 @@
+__pycache__/
+*.pyc
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.venv/
+*.csv
+*.parquet
+*.xlsx
+profile.json
+
+# real samples, profiles and generated output
+*.tsv
+*.txt
+*.jsonl
+*.ndjson
+*.xlsm
+*profile*.json
+budget*.yaml
+.env

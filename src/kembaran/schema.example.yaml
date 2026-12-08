@@ -1,0 +1,26 @@
+# Every key is optional. Columns not listed here are learned from the sample as usual.
+rows: 5000                        # default row count (also used by --schema-only runs)
+
+defaults:
+  locale: id_ID                   # id_ID | en_US   name pool for masking and fake names
+  auto_mask: true
+  mask_hints: [name, nama, email, nik, msisdn, phone, agent_id]   # replaces the built-in list
+  # id_hints:   [id, code, no]    # numeric-looking columns with these names are ids, not measures
+  # date_hints: [date, month]     # allow digit-only dates (20260601) for these names
+
+columns:
+  agent_id:      {mask: hash}                  # none | shape | name | hash   (true/false also accepted)
+  sales_name:    {mask: name}
+  status:        {values: {active: 0.85, resign: 0.15}}     # fixed distribution; a list = uniform
+  unit_price:    {range: [500000, 9000000], round_to: 1000, null_rate: 0.01}
+  total:         {formula: "quantity * unit_price", int: true}
+  trx_id:        {pattern: "TRX-{col:site_code}-{seq:7}"}    # {seq[:w]} {digits:N} {alpha:N} {col:other}
+  site_desc:     {parent: site_code}                         # force a dependency; "none" forbids one
+  posting_date:  {kind: date, format: "%Y-%m-%d", range: ["2026-01-01", "2026-12-31"]}
+  age:           {kind: numeric, dist: normal, mean: 35, std: 9, range: [18, 80], int: true}
+
+# Business rules between columns (numeric or date). Repair: swap the two values (default for `a >= b`)
+# or blank one column. See README.md "Business rules".
+# rules:
+#   - posting_date >= join_date
+#   - {expr: "discount <= price", fix: null, column: discount}

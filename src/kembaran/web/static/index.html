@@ -1,0 +1,363 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Synthetic Data Generator</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --ink: #14181f; --muted: #5d6675; --line: #dde1e8;
+    --accent: #d6001c; --accent-ink: #ffffff; --ok: #12703c; --warn: #9a5b00; --chip: #eceff4;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0f1218; --panel: #171b23; --ink: #e8ebf1; --muted: #98a1b1; --line: #2a303b;
+            --accent: #ff4258; --accent-ink: #14060a; --ok: #4cc482; --warn: #e0a44a; --chip: #232936; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1080px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 16px; margin: 0 0 12px; }
+  p.lead { color: var(--muted); margin: 0 0 20px; max-width: 70ch; }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px; margin-bottom: 16px; }
+  section[hidden] { display: none; }
+  .drop { border: 2px dashed var(--line); border-radius: 10px; padding: 28px; text-align: center; color: var(--muted); cursor: pointer; }
+  .drop.over, .drop:focus-visible { border-color: var(--accent); outline: none; color: var(--ink); }
+  .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
+  label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+  label.inline { flex-direction: row; align-items: center; gap: 8px; }
+  input[type=number], input[type=text], select { background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 7px 9px; font: inherit; min-width: 110px; }
+  button { font: inherit; border-radius: 6px; padding: 8px 14px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; position: sticky; top: 0; background: var(--panel); }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .scroll { overflow: auto; max-height: 420px; border: 1px solid var(--line); border-radius: 8px; }
+  .scroll.tall { max-height: 520px; }
+  .kind { font-family: var(--mono); font-size: 12px; background: var(--chip); border-radius: 4px; padding: 1px 6px; }
+  .stat { display: inline-block; margin: 0 18px 8px 0; }
+  .stat b { display: block; font-size: 20px; font-variant-numeric: tabular-nums; }
+  .stat span { font-size: 12px; color: var(--muted); }
+  .msg { margin-top: 10px; font-size: 13px; }
+  .msg.err { color: var(--accent); } .msg.ok { color: var(--ok); } .msg.warn { color: var(--warn); }
+  .muted { color: var(--muted); }
+  td.mono { font-family: var(--mono); font-size: 12.5px; white-space: nowrap; }
+  .bar { display: inline-block; height: 6px; border-radius: 3px; background: var(--accent); vertical-align: middle; margin-right: 6px; }
+  textarea { width: 100%; background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 8px; font: 12.5px/1.45 var(--mono); }
+  details > summary { cursor: pointer; color: var(--muted); font-size: 13px; margin: 8px 0; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Synthetic Data Generator</h1>
+  <p class="lead">Upload a real data sample. The tool learns each column's distribution and how columns depend on each other, then generates as many look-alike rows as you need. The sample stays in this local process; names and ids are replaced by fake values.</p>
+
+  <section id="s-upload">
+    <h2>1. Real sample</h2>
+    <div class="drop" id="drop" tabindex="0" role="button" aria-label="Choose or drop a sample file">
+      Drop a file here or click to choose<br>
+      <small>.csv .tsv .xlsx .parquet, or a saved profile.json</small>
+    </div>
+    <input id="file" type="file" accept=".csv,.tsv,.txt,.xlsx,.xlsm,.parquet,.json" hidden>
+    <div class="msg" id="up-msg" role="status"></div>
+    <details style="margin-top:12px">
+      <summary>No sample? Define the columns in a schema instead</summary>
+      <p class="muted" style="font-size:13px">YAML or JSON. Each column needs <code>values</code>, <code>formula</code>, <code>pattern</code>, or a numeric / date range or distribution. Example below.</p>
+      <textarea id="schema-only" rows="10" spellcheck="false" aria-label="Schema without sample">rows: 1000
+columns:
+  customer_id: {pattern: "C{seq:6}"}
+  channel:     {values: {online: 0.3, offline: 0.7}}
+  qty:         {kind: numeric, dist: uniform, range: [1, 5], int: true}
+  price:       {kind: numeric, dist: lognormal, mean: 250000, std: 120000, int: true, round_to: 1000}
+  total:       {formula: "qty * price", int: true}
+  order_date:  {kind: date, range: ["2026-01-01", "2026-06-30"]}</textarea>
+      <div class="actions"><button id="use-schema">Use this schema</button></div>
+    </details>
+  </section>
+
+  <section id="s-profile" hidden>
+    <h2>2. How the sample was understood</h2>
+    <div id="stats"></div>
+    <div class="scroll tall"><table id="cols"><thead><tr>
+      <th>Column</th><th>Kind</th><th>How it is generated</th><th class="num">Null %</th><th class="num">Distinct</th><th>Mask</th>
+    </tr></thead><tbody></tbody></table></div>
+    <p class="muted" style="font-size:13px;margin:10px 0">Mask replaces real values with fake ones of the same shape (names stay names, ids stay ids), one-to-one, so lookups such as agent to name stay consistent. A masked number is treated as an id (not a measure); a masked date is shifted by a random offset.</p>
+    <div class="row">
+      <label>Max distinct values for a categorical column<input id="o-maxcat" type="number" min="2" value="5000"></label>
+      <label>Drop value combinations seen fewer than<input id="o-mincount" type="number" min="1" value="1"></label>
+      <label class="inline"><input id="o-deps" type="checkbox" checked> Detect dependencies and correlations</label>
+      <button id="reprofile">Re-profile with these settings</button>
+    </div>
+    <details id="editor" style="margin-top:12px">
+      <summary>Column editor: pick a column and override how it is generated (writes the schema box below)</summary>
+      <div class="row">
+        <label>Column<select id="e-col"></select></label>
+        <label>Kind<select id="e-kind"><option value="">(learned)</option><option>categorical</option><option>numeric</option><option>date</option><option>text</option></select></label>
+        <label>Mask<select id="e-mask"><option value="">(learned)</option><option>none</option><option>shape</option><option>name</option><option>hash</option></select></label>
+        <label>Parent<select id="e-parent"></select></label>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <label>Range low<input id="e-lo" type="text" size="12" placeholder="1000 or 2026-01-01"></label>
+        <label>Range high<input id="e-hi" type="text" size="12" placeholder="5000000"></label>
+        <label>Round to<input id="e-round" type="number" min="1" placeholder="1000"></label>
+        <label>Null %<input id="e-null" type="number" min="0" max="100" step="0.1" placeholder="2"></label>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <label style="flex:1;min-width:220px">Formula<input id="e-formula" type="text" placeholder="qty * unit_price"></label>
+        <label style="flex:1;min-width:220px">Pattern<input id="e-pattern" type="text" placeholder="TRX-{col:site_code}-{seq:6}"></label>
+      </div>
+      <div class="actions">
+        <button id="e-apply">Apply to column</button>
+        <button id="e-clear">Reset column</button>
+      </div>
+      <label style="margin-top:12px">Business rules, one per line (e.g. <code>posting_date &gt;= join_date</code>)
+        <textarea id="e-rules" rows="3" spellcheck="false"></textarea></label>
+      <div class="actions"><button id="e-rules-apply">Apply rules</button></div>
+      <div class="msg" id="e-msg" role="status"></div>
+    </details>
+    <details style="margin-top:12px">
+      <summary>Schema overrides (optional): force types, ranges, formulas, patterns, parents, mask modes</summary>
+      <textarea id="schema-ov" rows="8" spellcheck="false" aria-label="Schema overrides" placeholder="columns:&#10;  amount: {range: [1000, 5000000], round_to: 1000}&#10;  total:  {formula: &quot;qty * amount&quot;, int: true}&#10;  agent_id: {mask: hash}"></textarea>
+      <div class="actions"><button id="dl-schema">Download schema.json</button></div>
+    </details>
+    <div class="msg" id="pf-msg" role="status"></div>
+  </section>
+
+  <section id="s-gen" hidden>
+    <h2>3. Generate</h2>
+    <div class="row">
+      <label>Rows<input id="g-rows" type="number" min="1" max="2000000" value="10000"></label>
+      <label>Seed (blank = random)<input id="g-seed" type="number" placeholder="e.g. 42"></label>
+      <label>Format<select id="g-fmt"><option>csv</option><option>parquet</option><option>jsonl</option><option>xlsx</option></select></label>
+      <button id="preview">Preview + fidelity check</button>
+      <button id="download" class="primary">Download</button>
+      <button id="dl-profile">Save profile.json</button>
+    </div>
+    <div class="msg" id="gn-msg" role="status"></div>
+    <div id="report"></div>
+    <div id="preview-wrap" class="scroll" hidden><table id="preview-tbl"><thead></thead><tbody></tbody></table></div>
+  </section>
+</main>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+let session = null, described = null;
+
+function h(tag, attrs, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (k === "class") el.className = v; else if (k === "text") el.textContent = v; else el.setAttribute(k, v);
+  }
+  for (const k of kids) if (k != null) el.append(k);
+  return el;
+}
+function say(id, text, cls) { const el = $(id); el.textContent = text || ""; el.className = "msg " + (cls || ""); }
+const pct = (v) => (v * 100).toFixed(v && v < 0.001 ? 2 : 1) + "%";
+
+async function api(path, body) {
+  const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (!r.ok) { let m = r.statusText; try { m = (await r.json()).error || m; } catch (e) {} throw new Error(m); }
+  return r;
+}
+
+// ---- upload
+const drop = $("drop"), fileInput = $("file");
+drop.onclick = () => fileInput.click();
+drop.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fileInput.click(); } };
+drop.ondragover = (e) => { e.preventDefault(); drop.classList.add("over"); };
+drop.ondragleave = () => drop.classList.remove("over");
+drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove("over"); if (e.dataTransfer.files[0]) upload(e.dataTransfer.files[0]); };
+fileInput.onchange = () => { if (fileInput.files[0]) upload(fileInput.files[0]); };
+
+async function upload(file) {
+  say("up-msg", `Reading ${file.name} ...`);
+  try {
+    const r = await fetch("/api/upload?filename=" + encodeURIComponent(file.name), { method: "POST", body: file });
+    if (!r.ok) throw new Error((await r.json()).error || r.statusText);
+    show(await r.json());
+    say("up-msg", `Loaded ${file.name}`, "ok");
+  } catch (e) { say("up-msg", e.message, "err"); }
+}
+
+$("use-schema").onclick = async () => {
+  say("up-msg", "Building from schema ...");
+  try { show(await (await api("/api/schema", { schema: $("schema-only").value })).json()); say("up-msg", "Schema loaded", "ok"); }
+  catch (e) { say("up-msg", e.message, "err"); }
+};
+
+// ---- profile table
+function show(d) {
+  described = d; session = d.session;
+  $("s-profile").hidden = false; $("s-gen").hidden = false;
+  $("o-maxcat").value = d.options.max_categories; $("o-mincount").value = d.options.min_count;
+  $("o-deps").checked = d.options.dependencies;
+  $("reprofile").disabled = !d.has_sample;
+  fillEditor(d);
+  $("g-rows").value = Math.min(Math.max(d.default_rows || d.profiled_rows, 1), 2000000);
+  const stats = $("stats"); stats.replaceChildren();
+  const stat = (v, l) => stats.append(h("div", { class: "stat" }, h("b", { text: v }), h("span", { text: l })));
+  stat(d.has_sample ? d.source_rows.toLocaleString() : "none", "sample rows");
+  stat(d.profiled_rows.toLocaleString(), "rows profiled");
+  stat(d.columns.length, "columns");
+  stat(d.columns.filter((c) => c.mask).length, "masked");
+  stat(d.columns.filter((c) => /^(derived|re-formatted)/.test(c.role)).length, "derived from others");
+  if (!d.has_sample) stats.append(h("div", { class: "msg warn", text: "No sample in this session (profile.json or schema only): re-profiling, masking changes and the fidelity check need the original sample." }));
+  const tb = $("cols").tBodies[0]; tb.replaceChildren();
+  for (const c of d.columns) {
+    const cb = h("input", { type: "checkbox", "data-col": c.name, "aria-label": "Mask " + c.name });
+    cb.checked = c.mask; cb.disabled = !d.has_sample || c.kind === "empty";
+    tb.append(h("tr", {}, h("td", { text: c.name }), h("td", {}, h("span", { class: "kind", text: c.kind })),
+      h("td", { text: c.role }), h("td", { class: "num", text: pct(c.null_rate) }),
+      h("td", { class: "num", text: c.distinct == null ? "" : c.distinct.toLocaleString() }), h("td", {}, cb)));
+  }
+}
+
+// ---- column editor: keeps overrides in `ed` and mirrors them into the schema box as JSON
+const ed = { ov: {}, rules: [], synced: "" };
+
+function fillEditor(d) {
+  const keep = $("e-col").value;
+  $("e-col").replaceChildren(...d.columns.map((c) => h("option", { value: c.name, text: c.name })));
+  if (d.columns.some((c) => c.name === keep)) $("e-col").value = keep;
+  const parents = [h("option", { value: "", text: "(learned)" }), h("option", { value: "none", text: "none (independent)" }),
+    ...d.columns.map((c) => h("option", { value: c.name, text: c.name }))];
+  $("e-parent").replaceChildren(...parents);
+  $("editor").querySelectorAll("select,input,textarea,button").forEach((el) => { el.disabled = !d.has_sample; });
+  loadColumn();
+}
+
+function syncSchema() {
+  const s = {};
+  if (Object.keys(ed.ov).length) s.columns = ed.ov;
+  if (ed.rules.length) s.rules = ed.rules;
+  ed.synced = Object.keys(s).length ? JSON.stringify(s, null, 2) : "";
+  $("schema-ov").value = ed.synced;
+}
+
+function guardHandEdits() {
+  const cur = $("schema-ov").value;
+  if (cur.trim() && cur !== ed.synced && !confirm("The schema box was edited by hand. The editor will replace it. Continue?")) return false;
+  return true;
+}
+
+function loadColumn() {
+  const o = ed.ov[$("e-col").value] || {};
+  $("e-kind").value = o.kind || ""; $("e-mask").value = o.mask || ""; $("e-parent").value = o.parent || "";
+  $("e-lo").value = o.range ? o.range[0] : ""; $("e-hi").value = o.range ? o.range[1] : "";
+  $("e-round").value = o.round_to || ""; $("e-null").value = o.null_rate == null ? "" : +(o.null_rate * 100).toFixed(2);
+  $("e-formula").value = o.formula || ""; $("e-pattern").value = o.pattern || "";
+}
+$("e-col").onchange = loadColumn;
+
+const scalar = (t) => (t.trim() !== "" && !isNaN(Number(t)) ? Number(t) : t.trim());
+
+$("e-apply").onclick = () => {
+  if (!guardHandEdits()) return;
+  const o = {};
+  if ($("e-kind").value) o.kind = $("e-kind").value;
+  if ($("e-mask").value) o.mask = $("e-mask").value;
+  if ($("e-parent").value) o.parent = $("e-parent").value;
+  if ($("e-lo").value.trim() || $("e-hi").value.trim()) {
+    if (!$("e-lo").value.trim() || !$("e-hi").value.trim()) return say("e-msg", "Range needs both low and high", "err");
+    o.range = [scalar($("e-lo").value), scalar($("e-hi").value)];
+  }
+  if ($("e-round").value) o.round_to = +$("e-round").value;
+  if ($("e-null").value !== "") o.null_rate = +$("e-null").value / 100;
+  if ($("e-formula").value.trim()) o.formula = $("e-formula").value.trim();
+  if ($("e-pattern").value.trim()) o.pattern = $("e-pattern").value.trim();
+  const col = $("e-col").value;
+  if (Object.keys(o).length) ed.ov[col] = o; else delete ed.ov[col];
+  syncSchema(); say("e-msg", `Saved overrides for ${col}. Click "Re-profile with these settings" to apply.`, "ok");
+};
+
+$("e-clear").onclick = () => {
+  if (!guardHandEdits()) return;
+  delete ed.ov[$("e-col").value]; syncSchema(); loadColumn(); say("e-msg", "Column reset", "ok");
+};
+
+$("e-rules-apply").onclick = () => {
+  if (!guardHandEdits()) return;
+  ed.rules = $("e-rules").value.split("\n").map((x) => x.trim()).filter(Boolean);
+  syncSchema(); say("e-msg", `${ed.rules.length} rule(s) saved. Click "Re-profile with these settings" to apply.`, "ok");
+};
+
+$("dl-schema").onclick = () => {
+  const text = $("schema-ov").value.trim();
+  if (!text) return say("pf-msg", "Schema box is empty", "warn");
+  const a = h("a", { href: URL.createObjectURL(new Blob([text + "\n"], { type: "application/json" })), download: "schema.json" });
+  document.body.append(a); a.click(); a.remove();
+};
+
+$("reprofile").onclick = async () => {
+  const boxes = [...document.querySelectorAll("#cols input[data-col]")];
+  const options = {
+    mask: boxes.filter((b) => b.checked).map((b) => b.dataset.col),
+    unmask: boxes.filter((b) => !b.checked).map((b) => b.dataset.col),
+    max_categories: +$("o-maxcat").value, min_count: +$("o-mincount").value, dependencies: $("o-deps").checked,
+    schema: $("schema-ov").value,
+  };
+  say("pf-msg", "Profiling ...");
+  try { show(await (await api("/api/profile", { session, options })).json()); say("pf-msg", "Profile updated", "ok"); }
+  catch (e) { say("pf-msg", e.message, "err"); }
+};
+
+// ---- generate
+const genBody = (extra) => ({ session, rows: +$("g-rows").value, seed: $("g-seed").value, format: $("g-fmt").value, ...extra });
+
+$("preview").onclick = async () => {
+  say("gn-msg", "Generating preview ...");
+  try {
+    const d = await (await api("/api/generate", genBody({ preview: true }))).json();
+    renderTable(d.table); renderReport(d.report);
+    say("gn-msg", `Preview of ${d.generated.toLocaleString()} generated rows (first 25 shown)`, "ok");
+  } catch (e) { say("gn-msg", e.message, "err"); }
+};
+
+$("download").onclick = async () => {
+  say("gn-msg", "Generating ...");
+  try {
+    const r = await api("/api/generate", genBody({ preview: false }));
+    const name = /filename="([^"]+)"/.exec(r.headers.get("Content-Disposition") || "")?.[1] || "synthetic." + $("g-fmt").value;
+    const a = h("a", { href: URL.createObjectURL(await r.blob()), download: name });
+    document.body.append(a); a.click(); a.remove();
+    say("gn-msg", `Downloaded ${name}`, "ok");
+  } catch (e) { say("gn-msg", e.message, "err"); }
+};
+
+$("dl-profile").onclick = () => { location.href = "/api/profile/" + session; };
+
+function renderTable(t) {
+  $("preview-wrap").hidden = false;
+  const tbl = $("preview-tbl");
+  tbl.tHead.replaceChildren(h("tr", {}, ...t.columns.map((c) => h("th", { text: c }))));
+  tbl.tBodies[0].replaceChildren(...t.rows.map((r) => h("tr", {}, ...r.map((v) => h("td", { class: "mono", text: v == null ? "" : v })))));
+}
+
+function renderReport(r) {
+  const box = $("report"); box.replaceChildren();
+  if (!r) return;
+  const stat = (v, l) => box.append(h("div", { class: "stat" }, h("b", { text: v }), h("span", { text: l })));
+  stat(r.mean_distance.toFixed(3), "mean column distance (0 = identical)");
+  stat(r.correlation_gap == null ? "n/a" : r.correlation_gap.toFixed(3), "correlation gap");
+  stat(r.privacy.verbatim_real_rows.toLocaleString(), "synthetic rows equal to a real row");
+  stat(r.broken_dependencies.length, "broken dependencies");
+  const worst = [...r.columns].sort((a, b) => b.distance - a.distance).slice(0, 8);
+  const tbl = h("table", {}, h("thead", {}, h("tr", {}, h("th", { text: "Least faithful columns" }), h("th", { text: "Metric" }), h("th", { class: "num", text: "Distance" }), h("th", { class: "num", text: "Null gap" }))));
+  const tb = h("tbody");
+  for (const c of worst) tb.append(h("tr", {}, h("td", { text: c.column + (c.masked ? " (masked)" : "") }), h("td", { text: c.metric }),
+    h("td", { class: "num" }, h("span", { class: "bar", style: `width:${Math.round(Math.min(1, c.distance) * 80)}px` }), c.distance.toFixed(3)),
+    h("td", { class: "num", text: c.null_gap.toFixed(3) })));
+  tbl.append(tb); box.append(h("div", { class: "scroll", style: "clear:both;max-height:none" }, tbl));
+  const leaks = r.privacy.masked_columns.filter((m) => m.synthetic_rows_with_real_value > 0);
+  if (leaks.length) box.append(h("div", { class: "msg warn", text: "Real values still appear in masked columns by chance (short ids collide): " + leaks.map((m) => `${m.column} ${m.synthetic_rows_with_real_value}`).join(", ") }));
+}
+</script>
+</body>
+</html>
