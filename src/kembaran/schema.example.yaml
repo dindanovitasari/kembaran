@@ -1,5 +1,7 @@
-# Every key is optional. Columns not listed here are learned from the sample as usual.
-rows: 5000                        # default row count (also used by --schema-only runs)
+# For `kembaran run sample.csv --schema schema.yaml`: every key is optional, columns not listed here
+# are learned from the sample as usual. (Without a sample, `from-schema` needs every column defined
+# in full: see "No sample at all" in README.md.)
+rows: 5000                        # default row count for `from-schema`
 
 defaults:
   locale: id_ID                   # id_ID | en_US   name pool for masking and fake names

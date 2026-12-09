@@ -446,3 +446,41 @@ def test_web_negative_content_length_and_non_loopback(web):
     c.close()
     with pytest.raises(SystemExit):
         main(["--host", "0.0.0.0"])
+
+
+def test_readme_no_sample_schema_and_version(tmp_path, capsys):
+    """The no-sample example in README.md must keep working; --version must print."""
+    import re
+    from pathlib import Path
+    from kembaran.cli import main
+    readme = (Path(__file__).resolve().parents[1] / "README.md").read_text(encoding="utf-8")
+    block = re.search(r"### No sample at all.*?```yaml\n(.*?)```", readme, re.S).group(1)
+    schema = tmp_path / "ns.yaml"
+    schema.write_text(block, encoding="utf-8")
+    out = tmp_path / "ns.csv"
+    assert main(["from-schema", str(schema), "-n", "50", "-o", str(out)]) == 0
+    df = pd.read_csv(out)
+    assert len(df) == 50 and list(df.columns) == ["region", "quantity", "unit_price", "total", "order_id", "order_date"]
+    assert (df["total"] == df["quantity"] * df["unit_price"]).all()
+    capsys.readouterr()
+    with pytest.raises(SystemExit):
+        main(["--version"])
+    assert capsys.readouterr().out.startswith("kembaran ")
+
+
+def test_cli_reports_unreadable_file_without_traceback(tmp_path, monkeypatch):
+    from kembaran import readers
+    from kembaran.cli import main
+    f = tmp_path / "locked.xlsx"
+    f.write_bytes(b"x")
+    real_open = open
+
+    def deny(p, *a, **k):
+        if str(p) == str(f):
+            raise PermissionError(13, "Permission denied")
+        return real_open(p, *a, **k)
+
+    monkeypatch.setattr("builtins.open", deny)
+    with pytest.raises(SystemExit) as e:
+        main(["run", str(f), "-n", "5", "-o", str(tmp_path / "o.csv")])
+    assert "locked" in str(e.value) and "Excel" in str(e.value)

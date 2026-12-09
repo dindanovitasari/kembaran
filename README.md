@@ -2,7 +2,8 @@
 
 Learn the shape of a small real dataset (distributions, hierarchies, correlations, nulls, formats), then
 generate as many look-alike rows as you need. Names and ids are replaced by fake values. A profile.json
-holds no rows, but unmasked columns keep their real distribution, so treat it as sensitive as the sample. Works for any tabular data; a schema file adapts it to your use case.
+holds no rows, but unmasked columns keep their real distribution, so treat it as being as sensitive as the
+sample. Works for any tabular data; a schema file adapts it to your use case.
 
 ```
 src/kembaran/        engine + CLI   (pandas + numpy only)
@@ -18,6 +19,8 @@ pip install "kembaran[all]"     # + parquet (pyarrow), xlsx (openpyxl), YAML sch
 ```
 
 Needs only pandas and numpy; the extras are optional (`[parquet]`, `[xlsx]`, `[yaml]` one by one).
+Without them, `.parquet` / `.xlsx` files and YAML schemas are unavailable; CSV, JSONL and JSON schemas always work.
+Check the install with `kembaran --version`.
 
 From a clone, for development:
 
@@ -61,6 +64,23 @@ from the sample. An optional `schema.yaml` (or `.json`) overrides or extends tha
 ```bash
 kembaran run sample.csv -n 50000 -o fake.csv --schema schema.yaml   # learn + override
 kembaran from-schema schema.yaml -n 50000 -o fake.csv               # no sample at all
+```
+
+### No sample at all
+
+`from-schema` has nothing to learn from, so every column must say how to be filled: `values`, `range`
+(or `dist` + `mean` + `std`), `formula` or `pattern`. [schema.example.yaml](https://github.com/dindanovitasari/kembaran/blob/main/src/kembaran/schema.example.yaml)
+is for the with-sample mode and fails here. A minimal working file:
+
+```yaml
+rows: 1000
+columns:
+  region:     {values: {Jawa: 0.5, Sumatera: 0.3, Bali: 0.2}}
+  quantity:   {range: [1, 20], int: true}
+  unit_price: {kind: numeric, dist: lognormal, mean: 50000, std: 20000, round_to: 1000, int: true}
+  total:      {formula: "quantity * unit_price", int: true}
+  order_id:   {pattern: "ORD-{seq:6}"}
+  order_date: {kind: date, format: "%Y-%m-%d", range: ["2026-01-01", "2026-12-31"]}
 ```
 
 | Key (per column) | Effect |

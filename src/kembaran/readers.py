@@ -104,7 +104,15 @@ def read_sample(source: Source, filename: str | None = None, sheet=None, max_row
         ext = path.suffix.lower()
 
     def stream():
-        return io.BytesIO(raw) if raw is not None else open(path, "rb")
+        if raw is not None:
+            return io.BytesIO(raw)
+        try:
+            return open(path, "rb")
+        except PermissionError as exc:
+            raise PermissionError(
+                f"cannot read {path}: the file is locked or not downloaded yet. Close it in Excel, and if it is in "
+                "OneDrive, wait for the sync to finish (or right-click > Always keep on this device), then retry"
+            ) from exc
 
     if ext == ".xlsb":
         raise ValueError(".xlsb is not supported - save the sheet as .xlsx or .csv first")

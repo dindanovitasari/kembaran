@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from . import (ProfileOptions, evaluate, generate, load_profile, load_schema, profile_dataframe, profile_from_schema,
+from . import (__version__, ProfileOptions, evaluate, generate, load_profile, load_schema, profile_dataframe, profile_from_schema,
                read_sample, save_profile, summarize)
 from .readers import neutralize_formulas
 
@@ -80,7 +80,15 @@ def _print_report(rep: dict) -> None:
 
 
 def main(argv=None) -> int:
+    try:
+        return _main(argv)
+    except (OSError, ValueError) as exc:  # bad path, locked file, bad schema ...: a message, not a traceback
+        raise SystemExit(f"kembaran: error: {exc}") from None
+
+
+def _main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="kembaran", description=__doc__)
+    ap.add_argument("--version", action="version", version=f"kembaran {__version__}")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     p = sub.add_parser("profile", help="learn a profile.json from a real sample")
