@@ -2,7 +2,7 @@
 
     from kembaran import read_sample, profile_dataframe, generate
     real = read_sample("sample.csv")
-    prof = profile_dataframe(real)           # JSON-able; can be shared without the sample
+    prof = profile_dataframe(real)           # JSON-able; no rows, but unmasked columns keep real distributions
     fake = generate(prof, n_rows=100_000, seed=1)
 """
 from .evaluate import evaluate

@@ -1,8 +1,8 @@
 # kembaran - synthetic data from a real sample
 
 Learn the shape of a small real dataset (distributions, hierarchies, correlations, nulls, formats), then
-generate as many look-alike rows as you need. Names and ids are replaced by fake values, and a profile.json
-can be shared without the sample. Works for any tabular data; a schema file adapts it to your use case.
+generate as many look-alike rows as you need. Names and ids are replaced by fake values. A profile.json
+holds no rows, but unmasked columns keep their real distribution, so treat it as sensitive as the sample. Works for any tabular data; a schema file adapts it to your use case.
 
 ```
 src/kembaran/        engine + CLI   (pandas + numpy only)
@@ -13,13 +13,17 @@ tests/               pytest suite   (pip install -e ".[dev]" && pytest)
 ## Install
 
 ```bash
-pip install .              # adds the `kembaran` and `kembaran-web` commands
-pip install ".[all]"       # + parquet (pyarrow), xlsx (openpyxl), YAML schemas (pyyaml)
-pip install -e ".[dev]"    # editable + test tools, while developing
+pip install kembaran            # adds the `kembaran` and `kembaran-web` commands
+pip install "kembaran[all]"     # + parquet (pyarrow), xlsx (openpyxl), YAML schemas (pyyaml)
 ```
 
 Needs only pandas and numpy; the extras are optional (`[parquet]`, `[xlsx]`, `[yaml]` one by one).
-`python -m build` or `pip wheel . -w dist/` makes a wheel to share.
+
+From a clone, for development:
+
+```bash
+pip install -e ".[dev]"    # editable + test tools
+```
 
 ## CLI
 
